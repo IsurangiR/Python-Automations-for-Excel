@@ -1,0 +1,62 @@
+
+
+### 💼 **Project Title (example)**
+
+**Contact Task Analysis & Data Deduplication (Python + Excel)**
+
+---
+
+### 🧩 **Short, professional LinkedIn description**
+
+> Developed a Python-based data processing workflow to clean and analyze contact activity data.
+>
+> * Deduplicated a master dataset by identifying the **earliest activity date per contact**.
+> * Calculated the **number of tasks performed after that date**, excluding “dpd” records.
+> * Automated the workflow using **pandas** and **ExcelWriter**, generating clean reports with minimal manual effort.
+> * Enhanced data accuracy for downstream analytics and task tracking.
+
+---
+
+
+
+import pandas as pd
+
+# --- Step 1: Load your data ---
+# Replace 'Sheet1' with your actual sheet name if needed
+df = pd.read_excel("master_list.xlsx", sheet_name="Sheet1")
+
+# --- Step 2: Convert date column to datetime ---
+df['Date'] = pd.to_datetime(df['Date'])
+
+# --- Step 3: Find the oldest (earliest) date for each contact ---
+oldest = (
+    df.groupby('Contact', as_index=False)['Date']
+    .min()
+    .rename(columns={'Date': 'Oldest_Date'})
+)
+
+# --- Step 4: Merge back to full dataset ---
+merged = df.merge(oldest, on='Contact', how='left')
+
+# --- Step 5: Filter for tasks that happened AFTER oldest date (and not DPD) ---
+filtered = merged[
+    (merged['Date'] > merged['Oldest_Date']) &
+    (~merged['Task'].str.contains('dpd', case=False, na=False))
+]
+
+# --- Step 6: Count how many tasks each contact has after that date ---
+counts = (
+    filtered.groupby('Contact')
+    .size()
+    .reset_index(name='Tasks_After_First_Date')
+)
+
+# --- Step 7: Merge counts with oldest date list ---
+result = oldest.merge(counts, on='Contact', how='left').fillna({'Tasks_After_First_Date': 0})
+
+# --- Step 8: Write to Excel ---
+with pd.ExcelWriter("deduped_contacts.xlsx", engine='openpyxl') as writer:
+    df.to_excel(writer, sheet_name="Original_Data", index=False)
+    result.to_excel(writer, sheet_name="Deduped_and_Counts", index=False)
+
+print("✅ Done! Results written to deduped_contacts.xlsx")
